@@ -2,20 +2,54 @@
 @baseUrl = http://localhost:3321
 @apiPath = /api/agent
 
+### Variables de ejemplo (se generan automáticamente si no se proporcionan)
+@sessionId = usuario-123
+@chatId = chat-456
+
+### ============================================
+### GESTIÓN DE SESIONES Y CHATS
+### ============================================
+
+### 1. Crear una nueva sesión (opcional - se genera automáticamente)
+### POST /api/agent/session
+POST {{baseUrl}}{{apiPath}}/session
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}"
+}
+
+### 2. Crear un nuevo chat en una sesión (opcional - se genera automáticamente)
+### POST /api/agent/chat/new
+POST {{baseUrl}}{{apiPath}}/chat/new
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "chatId": "{{chatId}}"
+}
+
+### 3. Obtener todos los chats de una sesión
+### GET /api/agent/session/:sessionId/chats
+GET {{baseUrl}}{{apiPath}}/session/{{sessionId}}/chats
+
 ### ============================================
 ### ENDPOINTS DEL AGENTE DE IA
 ### ============================================
 
-### 1. Enviar mensaje al agente
+### 4. Enviar mensaje al agente (con sessionId y chatId)
 ### POST /api/agent/chat
+### Si no se proporcionan sessionId y chatId, se generan automáticamente
 POST {{baseUrl}}{{apiPath}}/chat
 Content-Type: application/json
 
 {
-  "message": "Hola, ¿qué puedes hacer?"
+  "message": "Hola, ¿qué puedes hacer?",
+  "sessionId": "{{sessionId}}",
+  "chatId": "{{chatId}}"
 }
 
-### 2. Enviar mensaje con pregunta específica
+### 5. Enviar mensaje sin especificar IDs (se generan automáticamente)
 POST {{baseUrl}}{{apiPath}}/chat
 Content-Type: application/json
 
@@ -23,40 +57,88 @@ Content-Type: application/json
   "message": "Lista los archivos en el directorio actual"
 }
 
-### 3. Enviar mensaje para leer un archivo
+### 6. Enviar mensaje con pregunta específica
 POST {{baseUrl}}{{apiPath}}/chat
 Content-Type: application/json
 
 {
-  "message": "Lee el contenido del archivo package.json"
+  "message": "Lee el contenido del archivo package.json",
+  "sessionId": "{{sessionId}}",
+  "chatId": "{{chatId}}"
 }
 
-### 4. Obtener historial de conversación
-### GET /api/agent/history
-GET {{baseUrl}}{{apiPath}}/history
+### 7. Obtener historial de conversación de un chat específico
+### GET /api/agent/history?sessionId=xxx&chatId=yyy
+GET {{baseUrl}}{{apiPath}}/history?sessionId={{sessionId}}&chatId={{chatId}}
 
-### 5. Reiniciar conversación
-### POST /api/agent/reset
-POST {{baseUrl}}{{apiPath}}/reset
+### 8. Reiniciar un chat específico
+### POST /api/agent/reset?sessionId=xxx&chatId=yyy
+POST {{baseUrl}}{{apiPath}}/reset?sessionId={{sessionId}}&chatId={{chatId}}
+
+### 9. Eliminar un chat
+### POST /api/agent/chat/delete?sessionId=xxx&chatId=yyy
+POST {{baseUrl}}{{apiPath}}/chat/delete?sessionId={{sessionId}}&chatId={{chatId}}
 
 ### ============================================
-### EJEMPLOS ADICIONALES
+### EJEMPLOS ADICIONALES - MÚLTIPLES USUARIOS
 ### ============================================
 
-### Mensaje de prueba simple
+### Usuario 1 - Chat 1: Conversación sobre desarrollo
+@sessionId1 = usuario-1
+@chatId1 = desarrollo
+
 POST {{baseUrl}}{{apiPath}}/chat
 Content-Type: application/json
 
 {
-  "message": "Hola"
+  "message": "¿Qué es TypeScript?",
+  "sessionId": "{{sessionId1}}",
+  "chatId": "{{chatId1}}"
 }
+
+### Usuario 1 - Chat 2: Conversación sobre otra cosa
+@chatId2 = general
+
+POST {{baseUrl}}{{apiPath}}/chat
+Content-Type: application/json
+
+{
+  "message": "Hola, ¿cómo estás?",
+  "sessionId": "{{sessionId1}}",
+  "chatId": "{{chatId2}}"
+}
+
+### Usuario 2 - Chat 1: Conversación independiente
+@sessionId2 = usuario-2
+@chatId3 = trabajo
+
+POST {{baseUrl}}{{apiPath}}/chat
+Content-Type: application/json
+
+{
+  "message": "Ayúdame con mi proyecto",
+  "sessionId": "{{sessionId2}}",
+  "chatId": "{{chatId3}}"
+}
+
+### Ver todos los chats del Usuario 1
+GET {{baseUrl}}{{apiPath}}/session/{{sessionId1}}/chats
+
+### Ver historial del chat de desarrollo del Usuario 1
+GET {{baseUrl}}{{apiPath}}/history?sessionId={{sessionId1}}&chatId={{chatId1}}
+
+### ============================================
+### EJEMPLOS DE HERRAMIENTAS
+### ============================================
 
 ### Mensaje para crear un archivo
 POST {{baseUrl}}{{apiPath}}/chat
 Content-Type: application/json
 
 {
-  "message": "Crea un archivo llamado test.txt con el contenido 'Hola mundo'"
+  "message": "Crea un archivo llamado test.txt con el contenido 'Hola mundo'",
+  "sessionId": "{{sessionId}}",
+  "chatId": "{{chatId}}"
 }
 
 ### Mensaje para editar un archivo
@@ -64,12 +146,8 @@ POST {{baseUrl}}{{apiPath}}/chat
 Content-Type: application/json
 
 {
-  "message": "Edita el archivo test.txt y agrega una nueva línea al final"
+  "message": "Edita el archivo test.txt y agrega una nueva línea al final",
+  "sessionId": "{{sessionId}}",
+  "chatId": "{{chatId}}"
 }
-
-### Verificar historial después de varias interacciones
-GET {{baseUrl}}{{apiPath}}/history
-
-### Reiniciar y empezar nueva conversación
-POST {{baseUrl}}{{apiPath}}/reset
 

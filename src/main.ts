@@ -23,9 +23,13 @@ async function bootstrap(): Promise<void> {
 
   console.log(`🚀 Servidor API ejecutándose en http://localhost:${port}`);
   console.log(`📡 Endpoints disponibles:`);
-  console.log(`   POST http://localhost:${port}/api/agent/chat`);
-  console.log(`   GET  http://localhost:${port}/api/agent/history`);
-  console.log(`   POST http://localhost:${port}/api/agent/reset`);
+  console.log(`   POST http://localhost:${port}/api/agent/session - Crear sesión`);
+  console.log(`   POST http://localhost:${port}/api/agent/chat/new - Crear chat`);
+  console.log(`   POST http://localhost:${port}/api/agent/chat - Enviar mensaje`);
+  console.log(`   GET  http://localhost:${port}/api/agent/history - Obtener historial`);
+  console.log(`   GET  http://localhost:${port}/api/agent/session/:sessionId/chats - Listar chats`);
+  console.log(`   POST http://localhost:${port}/api/agent/reset - Reiniciar chat`);
+  console.log(`   POST http://localhost:${port}/api/agent/chat/delete - Eliminar chat`);
 }
 
 // Ejecutar la aplicación
