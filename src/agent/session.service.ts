@@ -1,8 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
+import { Session } from '../database/entities/session.entity.js';
+import { Chat as ChatEntity } from '../database/entities/chat.entity.js';
 
 /**
- * Interfaz para representar un chat
+ * Interfaz para representar un chat (compatibilidad con código existente)
  */
 export interface Chat {
   chatId: string;
@@ -13,13 +17,35 @@ export interface Chat {
 }
 
 /**
- * Servicio para gestionar sesiones y chats
+ * Servicio para gestionar sesiones y chats usando SQLite
  * Permite múltiples usuarios y múltiples conversaciones por usuario
  */
 @Injectable()
 export class SessionService {
-  // Almacenamiento en memoria: sessionId -> Map<chatId, Chat>
-  private sessions: Map<string, Map<string, Chat>> = new Map();
+  constructor(
+    @InjectRepository(Session)
+    private readonly sessionRepository: Repository<Session>,
+    @InjectRepository(ChatEntity)
+    private readonly chatRepository: Repository<ChatEntity>
+  ) {}
+
+  /**
+   * Crea o obtiene una sesión
+   * @param sessionId Identificador de la sesión
+   * @returns La sesión existente o una nueva
+   */
+  async getOrCreateSession(sessionId: string): Promise<Session> {
+    let session = await this.sessionRepository.findOne({
+      where: { sessionId },
+    });
+
+    if (!session) {
+      session = this.sessionRepository.create({ sessionId });
+      session = await this.sessionRepository.save(session);
+    }
+
+    return session;
+  }
 
   /**
    * Crea o obtiene un chat existente
@@ -27,37 +53,39 @@ export class SessionService {
    * @param chatId Identificador del chat (conversación)
    * @returns El chat existente o uno nuevo
    */
-  getOrCreateChat(sessionId: string, chatId: string): Chat {
-    // Obtener o crear la sesión
-    if (!this.sessions.has(sessionId)) {
-      this.sessions.set(sessionId, new Map());
-    }
+  async getOrCreateChat(sessionId: string, chatId: string): Promise<Chat> {
+    // Asegurar que la sesión existe
+    await this.getOrCreateSession(sessionId);
 
-    const sessionChats = this.sessions.get(sessionId)!;
+    // Buscar el chat
+    let chatEntity = await this.chatRepository.findOne({
+      where: { chatId, sessionId },
+    });
 
-    // Si el chat existe, devolverlo
-    if (sessionChats.has(chatId)) {
-      const chat = sessionChats.get(chatId)!;
-      chat.updatedAt = new Date();
-      return chat;
+    if (chatEntity) {
+      // Actualizar updatedAt
+      chatEntity.updatedAt = new Date();
+      await this.chatRepository.save(chatEntity);
+      
+      return this.entityToChat(chatEntity);
     }
 
     // Crear nuevo chat
-    const newChat: Chat = {
+    const defaultMessages: ChatCompletionMessageParam[] = [
+      {
+        role: 'system',
+        content: 'Eres un asistente útil que habla español y eres muy conciso con tus respuestas',
+      },
+    ];
+
+    chatEntity = this.chatRepository.create({
       chatId,
       sessionId,
-      messages: [
-        {
-          role: 'system',
-          content: 'Eres un asistente útil que habla español y eres muy conciso con tus respuestas',
-        },
-      ],
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
+      messages: JSON.stringify(defaultMessages),
+    });
 
-    sessionChats.set(chatId, newChat);
-    return newChat;
+    chatEntity = await this.chatRepository.save(chatEntity);
+    return this.entityToChat(chatEntity);
   }
 
   /**
@@ -66,12 +94,12 @@ export class SessionService {
    * @param chatId Identificador del chat
    * @returns El chat o null si no existe
    */
-  getChat(sessionId: string, chatId: string): Chat | null {
-    const sessionChats = this.sessions.get(sessionId);
-    if (!sessionChats) {
-      return null;
-    }
-    return sessionChats.get(chatId) || null;
+  async getChat(sessionId: string, chatId: string): Promise<Chat | null> {
+    const chatEntity = await this.chatRepository.findOne({
+      where: { chatId, sessionId },
+    });
+
+    return chatEntity ? this.entityToChat(chatEntity) : null;
   }
 
   /**
@@ -79,12 +107,13 @@ export class SessionService {
    * @param sessionId Identificador de la sesión
    * @returns Array de chats
    */
-  getSessionChats(sessionId: string): Chat[] {
-    const sessionChats = this.sessions.get(sessionId);
-    if (!sessionChats) {
-      return [];
-    }
-    return Array.from(sessionChats.values());
+  async getSessionChats(sessionId: string): Promise<Chat[]> {
+    const chatEntities = await this.chatRepository.find({
+      where: { sessionId },
+      order: { updatedAt: 'DESC' },
+    });
+
+    return chatEntities.map((entity) => this.entityToChat(entity));
   }
 
   /**
@@ -93,8 +122,8 @@ export class SessionService {
    * @param chatId Identificador del chat
    * @returns Array de mensajes o null si el chat no existe
    */
-  getChatMessages(sessionId: string, chatId: string): ChatCompletionMessageParam[] | null {
-    const chat = this.getChat(sessionId, chatId);
+  async getChatMessages(sessionId: string, chatId: string): Promise<ChatCompletionMessageParam[] | null> {
+    const chat = await this.getChat(sessionId, chatId);
     return chat ? chat.messages : null;
   }
 
@@ -104,10 +133,10 @@ export class SessionService {
    * @param chatId Identificador del chat
    * @param message Mensaje a agregar
    */
-  addMessage(sessionId: string, chatId: string, message: ChatCompletionMessageParam): void {
-    const chat = this.getOrCreateChat(sessionId, chatId);
+  async addMessage(sessionId: string, chatId: string, message: ChatCompletionMessageParam): Promise<void> {
+    const chat = await this.getOrCreateChat(sessionId, chatId);
     chat.messages.push(message);
-    chat.updatedAt = new Date();
+    await this.updateMessages(sessionId, chatId, chat.messages);
   }
 
   /**
@@ -116,10 +145,20 @@ export class SessionService {
    * @param chatId Identificador del chat
    * @param messages Nuevos mensajes
    */
-  updateMessages(sessionId: string, chatId: string, messages: ChatCompletionMessageParam[]): void {
-    const chat = this.getOrCreateChat(sessionId, chatId);
-    chat.messages = messages;
-    chat.updatedAt = new Date();
+  async updateMessages(sessionId: string, chatId: string, messages: ChatCompletionMessageParam[]): Promise<void> {
+    const chatEntity = await this.chatRepository.findOne({
+      where: { chatId, sessionId },
+    });
+
+    if (chatEntity) {
+      chatEntity.messages = JSON.stringify(messages);
+      chatEntity.updatedAt = new Date();
+      await this.chatRepository.save(chatEntity);
+    } else {
+      // Si no existe, crearlo
+      await this.getOrCreateChat(sessionId, chatId);
+      await this.updateMessages(sessionId, chatId, messages);
+    }
   }
 
   /**
@@ -127,15 +166,14 @@ export class SessionService {
    * @param sessionId Identificador de la sesión
    * @param chatId Identificador del chat
    */
-  resetChat(sessionId: string, chatId: string): void {
-    const chat = this.getOrCreateChat(sessionId, chatId);
-    chat.messages = [
+  async resetChat(sessionId: string, chatId: string): Promise<void> {
+    const defaultMessages: ChatCompletionMessageParam[] = [
       {
         role: 'system',
         content: 'Eres un asistente útil que habla español y eres muy conciso con tus respuestas',
       },
     ];
-    chat.updatedAt = new Date();
+    await this.updateMessages(sessionId, chatId, defaultMessages);
   }
 
   /**
@@ -144,12 +182,9 @@ export class SessionService {
    * @param chatId Identificador del chat
    * @returns true si se eliminó, false si no existía
    */
-  deleteChat(sessionId: string, chatId: string): boolean {
-    const sessionChats = this.sessions.get(sessionId);
-    if (!sessionChats) {
-      return false;
-    }
-    return sessionChats.delete(chatId);
+  async deleteChat(sessionId: string, chatId: string): Promise<boolean> {
+    const result = await this.chatRepository.delete({ chatId, sessionId });
+    return (result.affected ?? 0) > 0;
   }
 
   /**
@@ -157,14 +192,14 @@ export class SessionService {
    * @param sessionId Identificador de la sesión
    * @returns Número de chats eliminados
    */
-  deleteSession(sessionId: string): number {
-    const sessionChats = this.sessions.get(sessionId);
-    if (!sessionChats) {
-      return 0;
-    }
-    const count = sessionChats.size;
-    this.sessions.delete(sessionId);
-    return count;
+  async deleteSession(sessionId: string): Promise<number> {
+    const result = await this.chatRepository.delete({ sessionId });
+    const chatCount = result.affected ?? 0;
+    
+    // También eliminar la sesión
+    await this.sessionRepository.delete({ sessionId });
+    
+    return chatCount;
   }
 
   /**
@@ -173,6 +208,34 @@ export class SessionService {
    */
   generateId(): string {
     return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+  }
+
+  /**
+   * Convierte una entidad Chat a la interfaz Chat
+   * @param entity Entidad de la base de datos
+   * @returns Objeto Chat
+   */
+  private entityToChat(entity: ChatEntity): Chat {
+    let messages: ChatCompletionMessageParam[];
+    try {
+      messages = JSON.parse(entity.messages) as ChatCompletionMessageParam[];
+    } catch (error) {
+      // Si hay error al parsear, usar mensaje por defecto
+      messages = [
+        {
+          role: 'system',
+          content: 'Eres un asistente útil que habla español y eres muy conciso con tus respuestas',
+        },
+      ];
+    }
+
+    return {
+      chatId: entity.chatId,
+      sessionId: entity.sessionId,
+      messages,
+      createdAt: entity.createdAt,
+      updatedAt: entity.updatedAt,
+    };
   }
 }
 

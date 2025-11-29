@@ -58,6 +58,7 @@ export class AgentController {
   @HttpCode(HttpStatus.CREATED)
   async createSession(@Body() createSessionDto: CreateSessionDto) {
     const sessionId = createSessionDto.sessionId || this.sessionService.generateId();
+    await this.sessionService.getOrCreateSession(sessionId);
     return {
       sessionId,
       message: 'Sesión creada exitosamente',
@@ -72,7 +73,7 @@ export class AgentController {
   @HttpCode(HttpStatus.CREATED)
   async createChat(@Body() createChatDto: CreateChatDto) {
     const chatId = createChatDto.chatId || this.sessionService.generateId();
-    const chat = this.sessionService.getOrCreateChat(createChatDto.sessionId, chatId);
+    const chat = await this.sessionService.getOrCreateChat(createChatDto.sessionId, chatId);
     return {
       sessionId: chat.sessionId,
       chatId: chat.chatId,
@@ -97,7 +98,7 @@ export class AgentController {
     const chatId = chatMessageDto.chatId || this.sessionService.generateId();
 
     // Obtener o crear el chat
-    const chat = this.sessionService.getOrCreateChat(sessionId, chatId);
+    const chat = await this.sessionService.getOrCreateChat(sessionId, chatId);
     
     // Procesar el mensaje
     const { response, updatedMessages } = await this.agentService.processMessage(
@@ -106,7 +107,7 @@ export class AgentController {
     );
 
     // Actualizar los mensajes en el chat
-    this.sessionService.updateMessages(sessionId, chatId, updatedMessages);
+    await this.sessionService.updateMessages(sessionId, chatId, updatedMessages);
 
     return {
       response,
@@ -127,7 +128,7 @@ export class AgentController {
       };
     }
 
-    const messages = this.sessionService.getChatMessages(sessionId, chatId);
+    const messages = await this.sessionService.getChatMessages(sessionId, chatId);
     
     if (messages === null) {
       return {
@@ -148,7 +149,7 @@ export class AgentController {
    */
   @Get('session/:sessionId/chats')
   async getSessionChats(@Param('sessionId') sessionId: string) {
-    const chats = this.sessionService.getSessionChats(sessionId);
+    const chats = await this.sessionService.getSessionChats(sessionId);
     return {
       sessionId,
       chats: chats.map(chat => ({
@@ -173,7 +174,7 @@ export class AgentController {
       };
     }
 
-    this.sessionService.resetChat(sessionId, chatId);
+    await this.sessionService.resetChat(sessionId, chatId);
     return {
       message: 'Conversación reiniciada exitosamente',
       sessionId,
@@ -194,7 +195,7 @@ export class AgentController {
       };
     }
 
-    const deleted = this.sessionService.deleteChat(sessionId, chatId);
+    const deleted = await this.sessionService.deleteChat(sessionId, chatId);
     return {
       deleted,
       message: deleted ? 'Chat eliminado exitosamente' : 'Chat no encontrado',
