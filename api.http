@@ -1,0 +1,75 @@
+### Variables de configuración
+@baseUrl = http://localhost:3321
+@apiPath = /api/agent
+
+### ============================================
+### ENDPOINTS DEL AGENTE DE IA
+### ============================================
+
+### 1. Enviar mensaje al agente
+### POST /api/agent/chat
+POST {{baseUrl}}{{apiPath}}/chat
+Content-Type: application/json
+
+{
+  "message": "Hola, ¿qué puedes hacer?"
+}
+
+### 2. Enviar mensaje con pregunta específica
+POST {{baseUrl}}{{apiPath}}/chat
+Content-Type: application/json
+
+{
+  "message": "Lista los archivos en el directorio actual"
+}
+
+### 3. Enviar mensaje para leer un archivo
+POST {{baseUrl}}{{apiPath}}/chat
+Content-Type: application/json
+
+{
+  "message": "Lee el contenido del archivo package.json"
+}
+
+### 4. Obtener historial de conversación
+### GET /api/agent/history
+GET {{baseUrl}}{{apiPath}}/history
+
+### 5. Reiniciar conversación
+### POST /api/agent/reset
+POST {{baseUrl}}{{apiPath}}/reset
+
+### ============================================
+### EJEMPLOS ADICIONALES
+### ============================================
+
+### Mensaje de prueba simple
+POST {{baseUrl}}{{apiPath}}/chat
+Content-Type: application/json
+
+{
+  "message": "Hola"
+}
+
+### Mensaje para crear un archivo
+POST {{baseUrl}}{{apiPath}}/chat
+Content-Type: application/json
+
+{
+  "message": "Crea un archivo llamado test.txt con el contenido 'Hola mundo'"
+}
+
+### Mensaje para editar un archivo
+POST {{baseUrl}}{{apiPath}}/chat
+Content-Type: application/json
+
+{
+  "message": "Edita el archivo test.txt y agrega una nueva línea al final"
+}
+
+### Verificar historial después de varias interacciones
+GET {{baseUrl}}{{apiPath}}/history
+
+### Reiniciar y empezar nueva conversación
+POST {{baseUrl}}{{apiPath}}/reset
+
